@@ -30,7 +30,7 @@ function imXhr_(params, timeoutMs) {
 // 取り込みはdiaryIdをこちらで決めて送るため、再送されてもサーバー側で二重登録されない
 async function imPost_(params, timeoutMs = 90000, retries = 2) {
   const res = await requestWithRetry_(() => imXhr_(params, timeoutMs), retries);
-  if (res && (res.code === 401 || res.error === 'Unauthorized')) {
+  if (res && res.code === 401) {
     throw new Error('ログインの有効期限が切れました。もう一度ログインしてください');
   }
   if (res && !res.success && res.error && !res.results) throw new Error(res.error);
@@ -302,10 +302,10 @@ async function imHandleImages(e) {
       const res = await imPost_({
         action: 'parseDiaryImage', token: Auth.getToken(),
         image: img.data, mimeType: img.mimeType,
-        model: AiModel.get(),
+        ai: AiModel.get(),
         defaultYear: imDefaultYear_(),
         hintDate: imDateFromFilename_(file.name)
-      }, 120000, 1);
+      }, 200000, 0);
       if (!res.success) throw new Error(res.error || '読み取りに失敗しました');
       const fbNote = AiModel.fallbackNote(res);
       if (fbNote && !fbShown) { fbShown = true; showToast(fbNote); }
@@ -397,7 +397,7 @@ function imRender() {
         <div class="im-row-foot">
           <select onchange="imSet('${it.uid}','mood',this.value)">${IM_MOODS.map(m => `<option ${m === it.mood ? 'selected' : ''}>${m}</option>`).join('')}</select>
           <input type="text" class="im-tags" placeholder="タグ（カンマ区切り）" value="${escHtml(it.tags)}" oninput="imSet('${it.uid}','tags',this.value)">
-          <label class="im-check"><input type="checkbox" ${it.isPublic ? 'checked' : ''} onchange="imSet('${it.uid}','isPublic',this.checked)"> 🌐 公開</label>
+          <label class="im-check"><input type="checkbox" ${it.isPublic ? 'checked' : ''} onchange="imSet('${it.uid}','isPublic',this.checked)"> 🌐 だれでも見られるようにする</label>
         </div>
         <div class="im-photos">
           ${it.photos.map((p, pi) => `
@@ -417,7 +417,7 @@ function imRender() {
       <div class="im-toolbar-btns">
         <button type="button" class="rc-btn" onclick="imSetAll('include',true)">すべて選択</button>
         <button type="button" class="rc-btn" onclick="imSetAll('include',false)">すべて外す</button>
-        <button type="button" class="rc-btn" onclick="imSetAll('isPublic',true)">🌐 すべて公開</button>
+        <button type="button" class="rc-btn" onclick="imSetAll('isPublic',true)">🌐 すべて全体公開</button>
         <button type="button" class="rc-btn" onclick="imSetAll('isPublic',false)">🔒 すべて非公開</button>
         <label class="rc-btn im-bulk-photo" title="ファイル名の日付（例：IMG_20260809_…）で自動的に振り分けます">📷 写真をまとめて振り分け
           <input type="file" accept="image/*" multiple hidden onchange="imBulkPhotos(event)">

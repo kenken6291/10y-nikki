@@ -1,6 +1,7 @@
 // ===== 日記フィード =====
 let currentGenFilter = '';
 let currentTagFilter = '';
+let currentScope     = '';   // 'shared' = わたしに公開された日記だけ
 let currentDiaries   = [];
 
 // ログイン／ログアウト時に呼び出し、このタブ内に残る日記関連キャッシュを
@@ -364,10 +365,11 @@ async function loadDiaries() {
   if (!container) return;
   showLoading(container, '日記を開いています...');
   try {
-    const params = { action: 'getDiaries' };
+    const params = { action: 'getDiaries', token: Auth.getToken() || '' };
+    if (currentScope) params.scope = currentScope;
     if (currentGenFilter) params.generation = currentGenFilter;
     if (currentTagFilter) params.tag = currentTagFilter;
-    const res = await Auth.get(params);
+    const res = await Auth.post(params);
     if (res.success) {
       currentDiaries = res.diaries;
       renderDiaries(res.diaries, container);
@@ -381,7 +383,9 @@ async function loadDiaries() {
 
 function renderDiaries(diaries, container) {
   if (!diaries.length) {
-    container.innerHTML = '<p class="empty-msg">まだ日記がありません。最初の一筆を綴りましょう。</p>';
+    container.innerHTML = currentScope === 'shared'
+      ? '<p class="empty-msg">あなたを指定して公開された日記は、まだありません。</p>'
+      : '<p class="empty-msg">まだ日記がありません。最初の一筆を綴りましょう。</p>';
     return;
   }
   container.innerHTML = diaries.map(d => `
@@ -391,6 +395,7 @@ function renderDiaries(diaries, container) {
         <span class="card-nickname">${escHtml(d.nickname)}</span>
         ${d.birthYear ? `<span class="gen-badge">${birthYearToGeneration(d.birthYear)}</span>` : ''}
         <span class="card-date">${formatDate(d.createdAt)}</span>
+        ${d.visibility !== 'public' ? visBadge(d.visibility) : ''}
       </div>
       <h3 class="card-title">${escHtml(d.title)}</h3>
       ${renderPhotoGallery(d.diaryId, d.photos)}
@@ -410,18 +415,53 @@ function renderGenFilter(containerId) {
   const el = document.getElementById(containerId);
   if (!el) return;
   el.innerHTML = GENERATION_OPTIONS.map(o =>
-    `<button class="gen-tab${currentGenFilter === o.value ? ' active' : ''}" onclick="setGenFilter('${o.value}')">${o.label}</button>`
-  ).join('');
+    `<button class="gen-tab${!currentScope && currentGenFilter === o.value ? ' active' : ''}" onclick="setGenFilter('${o.value}')">${o.label}</button>`
+  ).join('') + (Auth.isLoggedIn()
+    ? `<button class="gen-tab gen-shared${currentScope === 'shared' ? ' active' : ''}" onclick="showSharedWithMe()">👪 わたしに公開された日記</button>` : '');
+}
+
+function showSharedWithMe() {
+  currentScope = 'shared';
+  currentGenFilter = '';
+  renderGenFilter('gen-filter');
+  loadDiaries();
 }
 
 function setGenFilter(val) {
   currentGenFilter = val;
+  currentScope = '';
   renderGenFilter('gen-filter');
   loadDiaries();
 }
 
 // ===== 日記詳細モーダル =====
 let currentDiaryId = '';
+let currentDetail = null; // 詳細画面で開いている日記
+// 見られないときの案内（ログインすれば見られるかもしれない場合はログインへ）
+function noAccessHtml(res, page) {
+  if (res.code !== 'NO_ACCESS') return `<p class="empty-msg">${escHtml(res.error || '読み込みエラー')}</p>`;
+  return `<div class="no-access"><p>🔒 ${escHtml(res.error)}</p>
+    ${res.loggedIn ? '<p>公開相手に指定してもらうには、あなたの会員番号（メールアドレス）を相手に伝えてください。</p>'
+      : `<p>公開相手に指定されている方は、ログインすると見られます。</p>
+         <a class="btn-primary" href="${loginUrl(page)}">ログイン / 新規登録</a>`}</div>`;
+}
+function shareCurrentDiary() {
+  const d = currentDetail;
+  ShareDialog.open({ kind: 'diary', id: d.diaryId, title: d.title, visibility: d.visibility, sharedWith: d.sharedWith, isOwner: d.isOwner });
+}
+// 公開範囲が変わったら、手元の一覧にも反映（saveVisibility から呼ばれる）
+function onVisibilityChanged(items, res) {
+  const ids = items.filter(x => x.kind === 'diary').map(x => x.id);
+  [allMyDiaries, currentDiaries].forEach(list => list.forEach(d => {
+    if (ids.includes(d.diaryId)) { d.visibility = res.visibility; d.sharedWith = res.sharedWith; d.isPublic = res.visibility === 'public'; }
+  }));
+  saveMyDiariesCache_(allMyDiaries);
+  const mine = document.getElementById('my-diaries');
+  if (mine && allMyDiaries.length) renderMyDiaries(myFilteredDiaries_(), mine);
+  if (document.getElementById('diary-feed')) loadDiaries();
+  const modal = document.getElementById('diary-modal');
+  if (modal && modal.style.display === 'flex' && ids.includes(currentDiaryId)) openDiaryDetail(currentDiaryId);
+}
 async function openDiaryDetail(diaryId) {
   currentDiaryId = diaryId;
   const modal = document.getElementById('diary-modal');
@@ -430,12 +470,13 @@ async function openDiaryDetail(diaryId) {
   modal.style.display = 'flex';
   showLoading(body, '日記を読み込んでいます...');
   try {
-    const res = await Auth.get({ action: 'getDiaryDetail', diaryId, token: Auth.getToken() || '' });
-    if (!res.success) { body.innerHTML = '<p>読み込みエラー</p>'; return; }
+    const res = await Auth.post({ action: 'getDiaryDetail', diaryId, token: Auth.getToken() || '' });
+    if (!res.success) { body.innerHTML = noAccessHtml(res, 'diary.html?id=' + encodeURIComponent(diaryId)); return; }
     const d = res.diary;
-    const myId = Auth.getMemberId();
-    const isOwner = d.memberId === myId;
-    const alreadyLiked = res.likes.some(l => l.memberId === myId);
+    currentDetail = d;
+    const isOwner = d.isOwner;
+    const alreadyLiked = res.likedByMe;
+    if (isOwner && d.visibility === 'selected') await Contacts.load().catch(() => {});
 
     body.innerHTML = `
       <div class="modal-diary">
@@ -444,7 +485,9 @@ async function openDiaryDetail(diaryId) {
           <strong>${escHtml(d.nickname)}</strong>
           <span class="card-date">${formatDate(d.createdAt)}</span>
           ${d.updatedAt && d.updatedAt !== d.createdAt ? `<span class="updated-badge">編集済</span>` : ''}
+          ${visBadge(d.visibility)}
         </div>
+        ${isOwner && d.visibility === 'selected' ? `<p class="vis-note">👪 公開相手：${escHtml(Contacts.names(d.sharedWith))}</p>` : ''}
         <h2 class="modal-title">${escHtml(d.title)}</h2>
         ${renderPhotoGallery(d.diaryId, d.photos)}
         <div class="modal-content">${veLinkify(d.content, true)}</div>
@@ -454,9 +497,11 @@ async function openDiaryDetail(diaryId) {
         <div class="like-section">
           ${Auth.isLoggedIn() ? `
             <button class="like-btn${alreadyLiked ? ' liked' : ''}" onclick="toggleLike('${escJsAttr(d.diaryId)}', this)">
-              ${alreadyLiked ? '❤️' : '🤍'} いいね ${res.likes.length}
+              ${alreadyLiked ? '❤️' : '🤍'} いいね ${res.likeCount}
             </button>
-          ` : `<span class="like-count">❤️ ${res.likes.length}</span>`}
+          ` : `<span class="like-count">❤️ ${res.likeCount}</span>`}
+          <button class="btn-edit" onclick="Speaker.diary(this, '${escJsAttr(d.diaryId)}', currentDetail.title + '。' + currentDetail.content)">🔊 読み上げ</button>
+          ${isOwner || d.visibility === 'public' ? `<button class="btn-edit" onclick="shareCurrentDiary()">📤 共有</button>` : ''}
           ${isOwner ? `
             <button class="btn-edit" onclick="openEditModal('${escJsAttr(d.diaryId)}')">✏️ 編集</button>
             <button class="btn-delete-sm" onclick="deleteDiary('${escJsAttr(d.diaryId)}')">🗑️ 削除</button>
@@ -464,7 +509,7 @@ async function openDiaryDetail(diaryId) {
         </div>
 
         <div class="comments-section">
-          <h4>💬 コメント（${res.comments.length}件）</h4>
+          <h4>💬 コメント（<span id="comment-count">${res.comments.length}</span>件）</h4>
           <div id="comments-list">
             ${renderComments(res.comments)}
           </div>
@@ -473,7 +518,7 @@ async function openDiaryDetail(diaryId) {
               <textarea id="comment-input" placeholder="コメントを書く..." rows="3"></textarea>
               <button onclick="postComment('${escJsAttr(d.diaryId)}')">送信</button>
             </div>
-          ` : '<p class="login-prompt"><a href="index.html">ログイン</a>してコメントする</p>'}
+          ` : `<p class="login-prompt"><a href="${loginUrl('diary.html?id=' + encodeURIComponent(d.diaryId))}">ログイン</a>してコメントする</p>`}
         </div>
       </div>
     `;
@@ -489,7 +534,7 @@ function renderComments(comments) {
       <div class="comment-meta">
         <strong>${escHtml(c.nickname)}</strong>
         <span>${formatDate(c.createdAt)}</span>
-        ${c.memberId === Auth.getMemberId() ? `<button class="btn-delete-xs" onclick="deleteComment('${escJsAttr(c.commentId)}')">削除</button>` : ''}
+        ${c.isMine ? `<button class="btn-delete-xs" onclick="deleteComment('${escJsAttr(c.commentId)}')">削除</button>` : ''}
       </div>
       <p>${veLinkify(c.content, true)}</p>
     </div>
@@ -499,6 +544,7 @@ function renderComments(comments) {
 function closeModal() {
   const modal = document.getElementById('diary-modal');
   if (modal) modal.style.display = 'none';
+  Speaker.stop();
 }
 
 // ===== いいね =====
@@ -533,6 +579,7 @@ async function postComment(diaryId) {
       const r2 = await Auth.post({ action: 'getComments', token: Auth.getToken(), diaryId });
       if (r2.success) {
         document.getElementById('comments-list').innerHTML = renderComments(r2.comments);
+        document.getElementById('comment-count').textContent = r2.comments.length;
       }
     } else {
       showToast(res.error || 'エラーが発生しました', 'error');
@@ -557,7 +604,7 @@ let allMyDiaries = []; // 「同じ日」「ランダム」「写真」タブで
 // ・ページを開いた時点で先読みしておく（タブを押したときには届いていることが多い）
 // ・同時に何度も呼ばれても通信は1回にまとめる
 // ・一覧は20件ずつ表示（残りは「もっと見る」）
-const MY_DIARIES_CACHE_KEY = 'myDiariesCache';
+const MY_DIARIES_CACHE_KEY = 'myDiariesCache_v4';
 const MY_DIARIES_PAGE = 20;
 let myDiariesPromise = null;
 let myDiariesShown = MY_DIARIES_PAGE;
@@ -708,7 +755,7 @@ function renderMyDiaries(diaries, container, append = false) {
       <div class="card-header">
         <span class="card-mood">${d.mood || '😊'}</span>
         <span class="card-date">${formatDate(d.createdAt)}</span>
-        <span class="visibility-badge">${d.isPublic ? '🌐 公開' : '🔒 非公開'}</span>
+        ${visBadge(d.visibility)}
       </div>
       <h3 class="card-title">${escHtml(d.title)}</h3>
       ${renderPhotoGallery(d.diaryId, d.photos)}
@@ -718,7 +765,8 @@ function renderMyDiaries(diaries, container, append = false) {
       <div class="card-footer">
         <span class="stat-btn">❤️ ${d.likeCount||0}</span>
         <span class="stat-btn">💬 ${d.commentCount||0}</span>
-        <button class="btn-edit-sm" onclick="event.stopPropagation(); openEditModal('${escJsAttr(d.diaryId)}')">✏️</button>
+        <button class="btn-edit-sm" title="共有・公開範囲" aria-label="共有・公開範囲" onclick="event.stopPropagation(); shareMyDiary('${escJsAttr(d.diaryId)}')">📤</button>
+        <button class="btn-edit-sm" title="編集" aria-label="編集" onclick="event.stopPropagation(); openEditModal('${escJsAttr(d.diaryId)}')">✏️</button>
         <button class="btn-delete-xs" onclick="event.stopPropagation(); deleteDiary('${escJsAttr(d.diaryId)}')">🗑️</button>
       </div>
     </article>
@@ -735,6 +783,11 @@ function renderMyDiaries(diaries, container, append = false) {
   }
 }
 
+function shareMyDiary(diaryId) {
+  const d = allMyDiaries.find(x => x.diaryId === diaryId);
+  if (d) ShareDialog.open({ kind: 'diary', id: d.diaryId, title: d.title, visibility: d.visibility, sharedWith: d.sharedWith, isOwner: true });
+}
+
 // ===== 日記投稿 =====
 async function submitDiary(e) {
   e.preventDefault();
@@ -742,31 +795,78 @@ async function submitDiary(e) {
   const content = document.getElementById('diary-content').value.trim();
   const mood    = document.getElementById('diary-mood').value;
   const tags    = document.getElementById('diary-tags').value.trim();
-  const isPublic = document.getElementById('diary-public').checked;
+  const share   = VisPicker.get('diary-vis');
+  const date    = document.getElementById('diary-date').value;
   if (!title || !content) { showToast('タイトルと本文は必須です', 'error'); return; }
+  const visErr = VisPicker.check('diary-vis');
+  if (visErr) { showToast(visErr, 'error'); return; }
+  if (VoiceInput.running) await VoiceInput.running.stop();
   const btn = document.getElementById('submit-diary-btn');
   btn.disabled = true; btn.textContent = postPhotos.length ? '写真をアップロード中...' : '投稿中...';
   try {
-    const res = await Auth.post({ action: 'postDiary', token: Auth.getToken(), title, content, mood, tags, isPublic, photos: postPhotos });
+    const res = await Auth.post({ action: 'postDiary', token: Auth.getToken(), title, content, mood, tags, date, ...share, photos: postPhotos }, { timeout: 120000 });
     if (res.success) {
       showToast('日記を投稿しました ✨');
       document.getElementById('diary-form').reset();
+      resetPostForm();
       document.getElementById('diary-content').dispatchEvent(new Event('change')); // 動画プレビューを消す
       postPhotos = [];
       renderPhotoPreview('post');
       loadMyDiaries();
     } else showToast(res.error || 'エラー', 'error');
   } catch(e) { showToast('エラーが発生しました', 'error'); }
-  btn.disabled = false; btn.textContent = '投稿する';
+  btn.disabled = false; btn.textContent = '📝 投稿する';
+}
+
+// 投稿フォームを初期状態へ（公開範囲は毎回「非公開」に戻す）
+function resetPostForm() {
+  VisPicker.mount('diary-vis', 'private', []);
+  const el = document.getElementById('diary-date');
+  el.value = el.max = localDateKey_(new Date().toISOString());
+  setMood('post-mood-selector', 'diary-mood', '😊');
+}
+function setMood(selectorId, hiddenId, mood) {
+  document.getElementById(hiddenId).value = mood;
+  document.querySelectorAll('#' + selectorId + ' .mood-btn').forEach(b => b.classList.toggle('selected', b.dataset.mood === mood));
+}
+
+// ===== 出来事の写真から日記の下書きを作る（Gemini） =====
+async function photosToDiary(e) {
+  const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/')).slice(0, MAX_PHOTOS);
+  e.target.value = '';
+  if (!files.length) return;
+  const status = document.getElementById('photo-ai-status');
+  status.innerHTML = '<span class="loading-spinner"></span> 写真を読み取っています…（30秒ほどかかることがあります）';
+  try {
+    const images = [];
+    for (const f of files) images.push(await resizeImageFile(f));
+    const res = await Auth.postLong({ action: 'photoToDiary', token: Auth.getToken(), images, ai: AiModel.get(),
+      note: document.getElementById('diary-content').value.trim() });
+    if (!res.success) throw new Error(res.error);
+    document.getElementById('diary-title').value = res.title;
+    document.getElementById('diary-content').value = res.content;
+    document.getElementById('diary-tags').value = res.tags;
+    if (res.date && res.date <= document.getElementById('diary-date').max) document.getElementById('diary-date').value = res.date;
+    setMood('post-mood-selector', 'diary-mood', res.mood);
+    // 読み取った写真は、そのまま日記の写真にもする
+    postPhotos = postPhotos.concat(images).slice(0, MAX_PHOTOS);
+    renderPhotoPreview('post');
+    status.textContent = '✅ 下書きを作りました。内容を確かめ、直してから投稿してください。';
+    const note = AiModel.fallbackNote(res);
+    if (note) showToast(note);
+  } catch (err) {
+    status.textContent = '';
+    showToast(err.message || '写真を読み取れませんでした', 'error');
+  }
 }
 
 // ===== 編集モーダル =====
 function openEditModal(diaryId) {
-  // 「マイ日記」タブ（allMyDiaries）と「みんなの日記」タブ（currentDiaries）の
-  // どちらから開かれても見つかるよう両方を探す（片方だけだと空欄になる不具合があった）
-  const diary = currentDiaries.find(d => d.diaryId === diaryId)
+  // 詳細画面・マイ日記・みんなの日記のどこから開かれても見つかるように探す
+  const diary = (currentDetail && currentDetail.diaryId === diaryId ? currentDetail : null)
              || allMyDiaries.find(d => d.diaryId === diaryId)
-             || {};
+             || currentDiaries.find(d => d.diaryId === diaryId);
+  if (!diary) { showToast('日記の内容を読み込めませんでした。画面を開き直してください', 'error'); return; }
   const modal = document.getElementById('edit-modal');
   if (!modal) return;
   modal.dataset.diaryId = diaryId;
@@ -784,7 +884,7 @@ function openEditModal(diaryId) {
   document.getElementById('edit-content').dispatchEvent(new Event('change'));
   document.getElementById('edit-mood').value    = diary.mood || '😊';
   document.getElementById('edit-tags').value    = diary.tags || '';
-  document.getElementById('edit-public').checked = diary.isPublic === true; // 不明な場合は非公開扱い
+  VisPicker.mount('edit-vis', diary.visibility || 'private', diary.sharedWith);
   editPhotos = [];
   editExistingPhotos = parsePhotos(diary.photos);
   renderExistingPhotoPreview(diaryId);
@@ -799,24 +899,27 @@ async function submitEdit() {
   const content = document.getElementById('edit-content').value.trim();
   const mood    = document.getElementById('edit-mood').value;
   const tags    = document.getElementById('edit-tags').value.trim();
-  const isPublic = document.getElementById('edit-public').checked;
+  const visErr = VisPicker.check('edit-vis');
+  if (visErr) { showToast(visErr, 'error'); return; }
   const dateEl  = document.getElementById('edit-date');
   const date    = dateEl ? dateEl.value : '';
   if (!title || !content) { showToast('タイトルと本文は必須です', 'error'); return; }
   if (dateEl && !date) { showToast('日付を入力してください', 'error'); return; }
   if (date && date > localDateKey_(new Date().toISOString())) { showToast('未来の日付にはできません', 'error'); return; }
   const payload = {
-    action: 'updateDiary', token: Auth.getToken(), diaryId, title, content, mood, tags, isPublic,
+    action: 'updateDiary', token: Auth.getToken(), diaryId, title, content, mood, tags, ...VisPicker.get('edit-vis'),
     existingPhotos: editExistingPhotos.map(p => p.fileId), // 残す既存写真のfileId一覧
     photos: editPhotos                                     // 新規追加する写真（base64）
   };
   // 日付が変更されたときだけ送る（時刻は元のまま、日付だけ差し替え）
   if (date && date !== modal.dataset.origDate) payload.date = date;
   try {
-    const res = await Auth.post(payload);
+    const res = await Auth.post(payload, { timeout: 120000 });
     if (res.success) {
       showToast('日記を更新しました');
       modal.style.display = 'none';
+      currentDetail = null;
+      closeModal();
       loadMyDiaries();
       loadDiaries();
     } else showToast(res.error || 'エラー', 'error');
@@ -905,7 +1008,7 @@ function rcGalleryHtml_(d) {
 function rcDiaryContentHtml_(d) {
   return `
     <div class="rc-diary" onclick="event.stopPropagation();openDiaryDetail('${escJsAttr(d.diaryId)}')">
-      <div class="rc-diary-title">${escHtml(d.title)}${d.isPublic ? '' : ' <span class="rc-lock">🔒</span>'}</div>
+      <div class="rc-diary-title">${escHtml(d.title)}${d.visibility === 'public' ? '' : ` <span class="rc-lock" title="${VIS[d.visibility].short}">${VIS[d.visibility].icon}</span>`}</div>
       <div class="rc-diary-body">${veLinkify(d.content)}</div>
       ${veEmbedsHtml(d.content)}
       ${rcGalleryHtml_(d)}
@@ -1073,7 +1176,32 @@ async function renderOnThisDay() {
         </div>
       </section>`;
   }
-  container.innerHTML = html;
+  const ids = Object.keys(byDate).filter(k => k.slice(5) === md).flatMap(k => byDate[k].map(d => d.diaryId));
+  container.innerHTML = (ids.length ? `
+    <div class="narration-box">
+      <button type="button" class="btn-primary" onclick="makeSameDayNarration(this)" data-ids="${escHtml(ids.join(','))}">🎙️ この日の年月をナレーションにする</button>
+      <div id="narration-result"></div>
+    </div>` : '') + html;
+}
+
+// 同じ日の日記をまとめて、振り返りのナレーションを作る
+async function makeSameDayNarration(btn) {
+  btn.disabled = true;
+  const box = document.getElementById('narration-result');
+  showLoading(box, 'ナレーションを書いています...');
+  try {
+    const res = await Auth.postLong({ action: 'makeNarration', token: Auth.getToken(), diaryIds: btn.dataset.ids.split(','), ai: AiModel.get() });
+    if (!res.success) throw new Error(res.error);
+    box.innerHTML = `
+      <label class="narration-label" for="narration-text">ナレーション原稿（直してから読み上げできます）</label>
+      <textarea id="narration-text" rows="7"></textarea>
+      <button type="button" class="btn-secondary" onclick="Speaker.text(this, document.getElementById('narration-text').value)">🔊 読み上げる</button>
+      <button type="button" class="btn-secondary" onclick="copyText(document.getElementById('narration-text').value)">コピー</button>`;
+    document.getElementById('narration-text').value = res.script;
+  } catch (e) {
+    box.innerHTML = `<p class="vis-note">${escHtml(e.message || 'ナレーションを作れませんでした')}</p>`;
+  }
+  btn.disabled = false;
 }
 
 // サイドバー（カレンダー＋月別アーカイブ）
@@ -1306,102 +1434,65 @@ function selectMood(btn, hiddenId) {
   document.getElementById(hiddenId).value = btn.dataset.mood;
 }
 
-// ===== 音声入力（Web Speech API による録音 → GAS経由でGemini整形） =====
-let voiceRecognition = null;
-let voiceRecording = false;
-let voiceFinalTranscript = '';
+// ===== 音声で日記を入力（聞き取りは js/voice.js → GAS経由でGeminiが整形） =====
+let voice = null;
 let voiceRawTranscript = '';
-
-function getSpeechRecognitionCtor_() {
-  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
-}
 
 function openVoiceModal() {
   const modal = document.getElementById('voice-modal');
   if (!modal) return;
-  voiceFinalTranscript = '';
+  voice = new VoiceInput({
+    onText: t => {
+      const box = document.getElementById('voice-transcript');
+      box.value = t;
+      box.scrollTop = box.scrollHeight;
+    },
+    onState: (state, reason) => {
+      const on = state !== 'stopped';
+      document.getElementById('voice-mic-btn').classList.toggle('recording', on);
+      document.getElementById('voice-transcript').readOnly = on;
+      document.getElementById('voice-status').textContent = on
+        ? '聞いています。間が空いても大丈夫です（終わったらもう一度押す）' : 'マイクを押して開始';
+      if (VoiceInput.message(reason)) showToast(VoiceInput.message(reason), 'error');
+    }
+  });
   voiceRawTranscript = '';
-  document.getElementById('voice-transcript').textContent = '';
-  document.getElementById('voice-status').textContent = 'タップして開始';
+  document.getElementById('voice-transcript').value = '';
+  document.getElementById('voice-status').textContent = 'マイクを押して開始';
   document.getElementById('voice-mic-btn').classList.remove('recording');
-  document.getElementById('voice-step-record').style.display = 'block';
-  document.getElementById('voice-step-loading').style.display = 'none';
-  document.getElementById('voice-step-confirm').style.display = 'none';
+  showVoiceStep_('record');
   modal.style.display = 'flex';
 }
-
+function showVoiceStep_(step) {
+  ['record', 'loading', 'confirm'].forEach(x => { document.getElementById('voice-step-' + x).style.display = x === step ? 'block' : 'none'; });
+}
 function closeVoiceModal() {
-  stopVoiceRecognition_();
-  const modal = document.getElementById('voice-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-function stopVoiceRecognition_() {
-  voiceRecording = false;
-  if (voiceRecognition) {
-    try { voiceRecognition.onend = null; voiceRecognition.stop(); } catch (e) { /* 無視 */ }
+  if (voice && voice.active) {
+    if (!confirm('聞き取り中です。話した内容を消して閉じますか？')) return;
+    voice.stop();
   }
+  document.getElementById('voice-modal').style.display = 'none';
 }
-
-function toggleVoiceRecording() {
-  const Ctor = getSpeechRecognitionCtor_();
-  if (!Ctor) { showToast('このブラウザは音声入力に対応していません', 'error'); return; }
-  const micBtn = document.getElementById('voice-mic-btn');
-  const statusEl = document.getElementById('voice-status');
-
-  if (voiceRecording) {
-    // 2回目のタップ＝録音終了 → AI整形へ
-    stopVoiceRecognition_();
-    micBtn.classList.remove('recording');
-    statusEl.textContent = 'タップして開始';
-    const text = voiceFinalTranscript.trim();
-    if (!text) { showToast('音声が認識できませんでした。もう一度お試しください', 'error'); return; }
-    runVoiceFormatting_(text);
-    return;
-  }
-
-  voiceFinalTranscript = '';
-  document.getElementById('voice-transcript').textContent = '';
-  voiceRecognition = new Ctor();
-  voiceRecognition.lang = 'ja-JP';
-  voiceRecognition.continuous = true;
-  voiceRecognition.interimResults = true;
-
-  voiceRecognition.onresult = (e) => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const chunk = e.results[i][0].transcript;
-      if (e.results[i].isFinal) voiceFinalTranscript += chunk;
-      else interim += chunk;
-    }
-    const box = document.getElementById('voice-transcript');
-    box.textContent = voiceFinalTranscript + interim;
-    box.scrollTop = box.scrollHeight;
-  };
-  voiceRecognition.onerror = (e) => {
-    if (e.error === 'no-speech') return; // 無音は無視して継続
-    showToast('音声認識でエラーが発生しました', 'error');
-  };
-  voiceRecognition.onend = () => {
-    // 無音等でブラウザ側が自動停止した場合、録音継続中なら自動的に再開する
-    if (voiceRecording) {
-      try { voiceRecognition.start(); } catch (e) { /* 無視 */ }
-    }
-  };
-
-  voiceRecording = true;
-  micBtn.classList.add('recording');
-  statusEl.textContent = '聞き取り中...（もう一度タップで停止）';
-  try { voiceRecognition.start(); } catch (e) { /* 無視 */ }
+async function toggleVoiceRecording() {
+  if (voice.active) { await voice.stop(); return; }
+  // 続きから話せるよう、聞き取り済みの文章に足していく
+  const box = document.getElementById('voice-transcript');
+  const base = box.value.trim();
+  voice.onText = t => { box.value = base + (base ? '\n' : '') + t; box.scrollTop = box.scrollHeight; };
+  voice.start();
+}
+async function finishVoice() {
+  if (voice.active) await voice.stop();
+  const text = document.getElementById('voice-transcript').value.trim();
+  if (!text) { showToast('まだ何も聞き取れていません', 'error'); return; }
+  runVoiceFormatting_(text);
 }
 
 async function runVoiceFormatting_(rawText) {
   voiceRawTranscript = rawText;
-  document.getElementById('voice-step-record').style.display = 'none';
-  document.getElementById('voice-step-loading').style.display = 'block';
+  showVoiceStep_('loading');
   try {
-    const res = await Auth.post({ action: 'formatVoiceDiary', token: Auth.getToken(), rawText, model: AiModel.get() });
-    document.getElementById('voice-step-loading').style.display = 'none';
+    const res = await Auth.postLong({ action: 'formatVoiceDiary', token: Auth.getToken(), rawText, ai: AiModel.get() });
     if (res.success) {
       document.getElementById('voice-result-title').value   = res.title || '';
       document.getElementById('voice-result-content').value = res.content || '';
@@ -1412,16 +1503,15 @@ async function runVoiceFormatting_(rawText) {
         b.classList.toggle('selected', b.dataset.mood === mood);
       });
       document.getElementById('voice-raw-transcript').textContent = voiceRawTranscript;
-      document.getElementById('voice-step-confirm').style.display = 'block';
+      showVoiceStep_('confirm');
       const fbNote = AiModel.fallbackNote(res);
       if (fbNote) showToast(fbNote);
     } else {
       showToast(res.error || 'AIによる整形に失敗しました', 'error');
-      document.getElementById('voice-step-record').style.display = 'block';
+      showVoiceStep_('record');
     }
   } catch (e) {
-    document.getElementById('voice-step-loading').style.display = 'none';
-    document.getElementById('voice-step-record').style.display = 'block';
+    showVoiceStep_('record');
     showToast('接続エラーが発生しました', 'error');
   }
 }
@@ -1429,11 +1519,9 @@ async function runVoiceFormatting_(rawText) {
 // 「削除してやり直す」：AIの整形結果を破棄して録音ステップに戻る
 function discardVoiceResult() {
   if (!confirm('AIが整形した内容を削除してやり直しますか？')) return;
-  voiceFinalTranscript = '';
   voiceRawTranscript = '';
-  document.getElementById('voice-transcript').textContent = '';
-  document.getElementById('voice-step-confirm').style.display = 'none';
-  document.getElementById('voice-step-record').style.display = 'block';
+  document.getElementById('voice-transcript').value = '';
+  showVoiceStep_('record');
 }
 
 // 「この内容を投稿フォームに反映」：確認・修正済みの内容を通常の投稿フォームへコピー

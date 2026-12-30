@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>管理者ダッシュボード | 10年日記</title>
-  <link rel="stylesheet" href="css/style.css?v=3.1.0">
+  <link rel="stylesheet" href="css/style.css?v=4.0.0">
 </head>
 <body>
 
@@ -23,7 +23,7 @@
   <div id="admin-login-form" class="form-card" style="max-width:400px;margin:3rem auto;">
     <div class="admin-header" style="border-radius:8px;margin-bottom:1.5rem;">
       <h1>⚙️ 管理者ダッシュボード</h1>
-      <p style="font-size:0.85rem;margin-top:0.4rem;opacity:0.8;">管理者専用ページです</p>
+      <p style="font-size:0.85rem;margin-top:0.4rem;opacity:0.8;">管理者に登録された会員は、トップページから普段どおりログインすると管理画面に入れます</p>
     </div>
     <div class="form-group">
       <label>管理者パスワード</label>
@@ -36,6 +36,7 @@
     <div class="form-footer">
       <button class="btn-primary" style="width:100%" onclick="adminLoginSubmit(event)">ログイン</button>
     </div>
+    <p class="version-line"></p>
     <div style="text-align:center;margin-top:1rem;">
       <a href="index.html" style="color:var(--amber);font-size:0.88rem;">← サイトに戻る</a>
     </div>
@@ -72,9 +73,10 @@
 
 </div>
 
-<script src="js/config.js?v=3.1.0"></script>
-<script src="js/auth.js?v=3.1.0"></script>
-<script src="js/admin.js?v=3.1.0"></script>
+<script src="js/config.js?v=4.0.0"></script>
+<script src="js/auth.js?v=4.0.0"></script>
+<script src="js/share.js?v=4.0.0"></script>
+<script src="js/admin.js?v=4.0.0"></script>
 <script>
 async function adminLoginSubmit(e) {
   if (e && e.preventDefault) e.preventDefault();

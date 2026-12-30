@@ -13,7 +13,8 @@ const VE_PLATFORMS = {
   instagram: { name: 'Instagram',   icon: '📸', color: '#d62976' },
   x:         { name: 'X（Twitter）', icon: '✖️', color: '#111111' },
   facebook:  { name: 'Facebook',    icon: '📘', color: '#1877f2' },
-  niconico:  { name: 'ニコニコ動画', icon: '📺', color: '#252525' }
+  niconico:  { name: 'ニコニコ動画', icon: '📺', color: '#252525' },
+  gdrive:    { name: 'Googleドライブ', icon: '🎬', color: '#1a73e8' }
 };
 
 // URLの末尾に付いてしまった記号を取り除く
@@ -71,6 +72,10 @@ function veParseUrl_(raw) {
   // Facebook（動画・リール・fb.watch）
   if ((host === 'facebook.com' && /\/(videos|reel|watch|share\/v|share\/r)\b/.test(path + url.search)) || host === 'fb.watch') {
     return { platform: 'facebook', id: raw, url: raw, embed: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(raw)}&show_text=false&autoplay=true` };
+  }
+  // Googleドライブの動画（見る人にも閲覧できるよう、ドライブ側での共有設定が必要）
+  if (host === 'drive.google.com' && (m = path.match(/^\/file\/d\/([\w-]{10,})/))) {
+    return { platform: 'gdrive', id: m[1], url: raw, embed: `https://drive.google.com/file/d/${m[1]}/preview` };
   }
   // ニコニコ動画
   if ((host === 'nicovideo.jp' || host === 'sp.nicovideo.jp') && (m = path.match(/\/watch\/((?:sm|so|nm)\d+)/)) ||

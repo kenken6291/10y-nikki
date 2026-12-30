@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>思い出の空の旅 | 10年日記</title>
+  <link rel="stylesheet" href="css/style.css?v=4.0.0">
+</head>
+<body>
+
+<header class="site-header">
+  <a href="index.html" class="site-logo">📓 10年日記</a>
+  <div id="nav-login" class="nav-links">
+    <a href="index.html?login=1&amp;next=earth.html" class="btn-secondary" style="font-size:0.85rem;padding:0.4rem 0.9rem;">ログイン</a>
+  </div>
+  <div id="nav-user" class="nav-user" style="display:none">
+    <a href="index.html" class="nav-link-item">🏠 ホーム</a>
+    <a href="diary.html" class="nav-link-item">📖 日記</a>
+    <a href="events.html" class="nav-link-item">🎪 イベント</a>
+    <a href="share.html" class="nav-link-item">🔐 公開管理</a>
+    <a href="earth.html" class="nav-link-item active" aria-current="page">🌏 空の旅</a>
+    <a href="profile.html" class="nav-link-item">👤 マイページ</a>
+    <a href="guide.html" class="nav-link-item">❓ 使い方</a>
+    <span id="nav-nickname" class="nav-nickname"></span>
+    <button class="btn-logout" onclick="handleLogout()">ログアウト</button>
+    <a id="nav-admin" href="admin.html" title="管理者ページ" aria-label="管理者ページ" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
+  </div>
+</header>
+
+<nav class="bottom-nav">
+  <a href="index.html"><span class="icon">🏠</span>ホーム</a>
+  <a href="diary.html"><span class="icon">📖</span>日記</a>
+  <a href="events.html"><span class="icon">🎪</span>イベント</a>
+  <a href="profile.html"><span class="icon">👤</span>マイページ</a>
+  <a href="index.html?login=1" id="bottom-last"><span class="icon">🔑</span>ログイン</a>
+</nav>
+
+<div class="page-wrapper">
+  <div id="need-login" class="form-card" style="display:none;text-align:center;padding:2rem;">
+    <p style="margin-bottom:1rem;">このページを使うにはログインが必要です</p>
+    <a href="index.html?login=1&amp;next=earth.html" class="btn-primary">ログイン / 新規登録</a>
+  </div>
+  <div id="earth-main" style="display:none">
+    <h1 class="section-title">🌏 思い出の空の旅</h1>
+    <p class="vis-note">日記に出てくる場所を、Google Earth Studio で空からめぐる映像にするための準備ページです。めぐる順番・ナレーション・地図データをここで作り、映像は Google Earth Studio（パソコンのChrome）で書き出します。</p>
+
+    <section class="form-card mt-2">
+      <h2>1. めぐる場所を決める</h2>
+      <div class="form-group">
+        <div class="label-row"><label for="ea-places">場所の名前（1行に1つ、10か所まで）</label>
+          <button type="button" class="mic-btn" onclick="toggleDictation(this,'ea-places')">🎤 話して入力</button></div>
+        <textarea id="ea-places" rows="4" placeholder="東京タワー&#10;鎌倉 高徳院&#10;富士山"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="ea-search">日記から選ぶ（場所もAIが拾います。場所の名前と両方でもかまいません）</label>
+        <input type="search" id="ea-search" placeholder="日記を探す（例：旅行、鎌倉）" oninput="Earth.renderDiaries()">
+        <div id="ea-diaries" class="ea-diaries"></div>
+      </div>
+      <div class="form-group">
+        <label for="ea-theme">テーマ（任意）</label>
+        <input type="text" id="ea-theme" maxlength="100" placeholder="例：家族で行った夏の旅">
+      </div>
+      <div class="ai-picker"></div>
+      <button type="button" class="btn-primary" id="ea-plan" onclick="Earth.plan()">✨ 構成とナレーションを作る</button>
+    </section>
+
+    <div id="ea-result"></div>
+  </div>
+</div>
+
+<script src="js/config.js?v=4.0.0"></script>
+<script src="js/auth.js?v=4.0.0"></script>
+<script src="js/video-embed.js?v=4.0.0"></script>
+<script src="js/share.js?v=4.0.0"></script>
+<script src="js/voice.js?v=4.0.0"></script>
+<script src="js/speech.js?v=4.0.0"></script>
+<script src="js/diary.js?v=4.0.0"></script>
+<script src="js/earth.js?v=4.0.0"></script>
+</body>
+</html>

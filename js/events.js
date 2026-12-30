@@ -4,7 +4,7 @@ async function loadEvents() {
   if (!container) return;
   showLoading(container, 'イベントを読み込んでいます...');
   try {
-    const res = await Auth.get({ action: 'getEvents' });
+    const res = await Auth.post({ action: 'getEvents', token: Auth.getToken() || '' });
     if (res.success) renderEvents(res.events, container);
     else container.innerHTML = `<p class="empty-msg">読み込みに失敗しました。<br><small style="opacity:0.7">${escHtml(res.error || '')}</small></p>`;
   } catch(e) { container.innerHTML = `<p class="empty-msg">接続エラー<br><small style="opacity:0.7">${escHtml(e.message || String(e))}</small></p>`; }
@@ -17,14 +17,15 @@ function renderEvents(events, container) {
   }
   container.innerHTML = events.map(ev => `
     <article class="event-card" onclick="openEventDetail('${ev.eventId}')">
-      <div class="event-status-badge status-${ev.status}">${statusLabel(ev)}</div>
+      <div class="event-card-top"><span class="event-status-badge status-${ev.status}">${statusLabel(ev)}</span>${visBadge(ev.visibility)}</div>
       <h3 class="event-title">${escHtml(ev.title)}</h3>
       <div class="event-meta">
-        <span>📅 ${formatDate(ev.eventDate)}</span>
+        <span>📅 ${formatDateTime(ev.eventDate)}</span>
         <span>📍 ${escHtml(ev.location || '場所未定')}</span>
         <span>👤 主催: ${escHtml(ev.organizerNickname)}</span>
         ${ev.deadline ? `<span>⏰ 〆切: ${formatDateTime(ev.deadline)}</span>` : ''}
       </div>
+      ${renderPhotoGallery(ev.eventId, ev.photos)}
       <p class="event-desc">${escHtml((ev.description||'').substring(0,80))}${ev.description && ev.description.length > 80 ? '…' : ''}</p>
       ${ev.tags ? `<div class="card-tags">${ev.tags.split(',').map(t=>`<span class="tag">${escHtml(t.trim())}</span>`).join('')}</div>` : ''}
       <div class="event-footer">
@@ -48,6 +49,7 @@ function statusLabel(ev) {
 
 // ===== イベント詳細モーダル =====
 let currentEventId = '';
+let currentEvent = null;
 async function openEventDetail(eventId) {
   currentEventId = eventId;
   const modal = document.getElementById('event-modal');
@@ -56,27 +58,30 @@ async function openEventDetail(eventId) {
   modal.style.display = 'flex';
   showLoading(body, 'イベントを読み込んでいます...');
   try {
-    const res = await Auth.get({ action: 'getEventDetail', eventId });
-    if (!res.success) { body.innerHTML = '<p>読み込みエラー</p>'; return; }
+    const res = await Auth.post({ action: 'getEventDetail', eventId, token: Auth.getToken() || '' });
+    if (!res.success) { body.innerHTML = noAccessHtml(res, 'events.html?id=' + encodeURIComponent(eventId)); return; }
     const ev = res.event;
-    const myId = Auth.getMemberId();
-    const isOrganizer = ev.organizerId === myId;
-    const isParticipant = res.participants.some(p => p.memberId === myId);
+    currentEvent = ev;
+    const isOrganizer = ev.isOwner;
+    const isParticipant = res.joined;
+    if (isOrganizer && ev.visibility === 'selected') await Contacts.load().catch(() => {});
     const isFull = ev.maxParticipants && res.participants.length >= parseInt(ev.maxParticipants);
     const deadlinePassed = ev.deadline && new Date() > new Date(ev.deadline);
 
     body.innerHTML = `
       <div class="event-detail">
-        <div class="event-status-badge status-${ev.status}">${statusLabel({...ev, participantCount: res.participants.length})}</div>
+        <div class="event-status-badge status-${ev.status}">${statusLabel({...ev, participantCount: res.participants.length})}</div> ${visBadge(ev.visibility)}
+        ${isOrganizer && ev.visibility === 'selected' ? `<p class="vis-note">👪 公開相手：${escHtml(Contacts.names(ev.sharedWith))}</p>` : ''}
         <h2>${escHtml(ev.title)}</h2>
         <div class="event-meta">
-          <span>📅 ${formatDate(ev.eventDate)}</span>
+          <span>📅 ${formatDateTime(ev.eventDate)}</span>
           <span>📍 ${escHtml(ev.location || '場所未定')}</span>
           <span>👤 主催: ${escHtml(ev.organizerNickname)}</span>
           <span>👥 ${res.participants.length}名参加${ev.maxParticipants ? ' / 定員'+ev.maxParticipants+'名' : ''}</span>
           ${ev.deadline ? `<span>⏰ 募集期限: ${formatDateTime(ev.deadline)}</span>` : ''}
         </div>
-        <div class="event-desc-full">${escHtml(ev.description||'').replace(/\n/g,'<br>')}</div>
+        ${renderPhotoGallery(ev.eventId, ev.photos)}
+        <div class="event-desc-full">${veLinkify(ev.description, true)}</div>
         ${ev.tags ? `<div class="card-tags">${ev.tags.split(',').map(t=>`<span class="tag">${escHtml(t.trim())}</span>`).join('')}</div>` : ''}
 
         <div class="event-actions">
@@ -85,9 +90,10 @@ async function openEventDetail(eventId) {
               ? `<button class="btn-leave" onclick="leaveEvent('${ev.eventId}')">❌ 不参加にする（参加取消）</button>`
               : ev.status === 'open' && !isFull && !deadlinePassed
                 ? `<button class="btn-join" onclick="joinEvent('${ev.eventId}')">✅ 参加する</button>`
-                : `<span class="closed-note">${deadlinePassed ? '⏰ 募集期限を過ぎました' : '👥 定員に達しました'}</span>`
+                : `<span class="closed-note">${deadlinePassed ? '⏰ 募集期限を過ぎました' : isFull ? '👥 定員に達しました' : '募集を終了しています'}</span>`
             }
           ` : ''}
+          ${isOrganizer || ev.visibility === 'public' ? `<button class="btn-edit" onclick="shareCurrentEvent()">📤 共有</button>` : ''}
           ${isOrganizer ? `
             <button class="btn-edit" onclick="openEditEventModal('${ev.eventId}')">✏️ 編集</button>
             <button class="btn-delete-sm" onclick="deleteEvent('${ev.eventId}')">🗑️ 削除</button>
@@ -122,7 +128,7 @@ async function openEventDetail(eventId) {
               </label>
               <button onclick="postEventMsg('${ev.eventId}')">全員に送信</button>
             </div>
-          ` : !Auth.isLoggedIn() ? '<p class="login-prompt"><a href="index.html">ログイン</a>して参加・投稿する</p>' : ''}
+          ` : !Auth.isLoggedIn() ? `<p class="login-prompt"><a href="${loginUrl('events.html?id=' + encodeURIComponent(ev.eventId))}">ログイン</a>して参加・投稿する</p>` : ''}
         </div>
       </div>
     `;
@@ -155,6 +161,16 @@ function renderEventMessages(messages) {
 function closeEventModal() {
   const modal = document.getElementById('event-modal');
   if (modal) modal.style.display = 'none';
+}
+
+function shareCurrentEvent() {
+  const ev = currentEvent;
+  ShareDialog.open({ kind: 'event', id: ev.eventId, title: ev.title, visibility: ev.visibility, sharedWith: ev.sharedWith, isOwner: ev.isOwner });
+}
+// 公開範囲が変わったとき（saveVisibility から呼ばれる）
+function onVisibilityChanged() {
+  loadEvents();
+  if (document.getElementById('event-modal').style.display === 'flex') openEventDetail(currentEventId);
 }
 
 // ===== 参加・不参加 =====
@@ -202,22 +218,77 @@ async function submitEvent(e) {
   const tags      = document.getElementById('ev-tags').value.trim();
   const deadline  = document.getElementById('ev-deadline').value;
   if (!title || !eventDate) { showToast('タイトルと開催日時は必須です', 'error'); return; }
+  const visErr = VisPicker.check('ev-vis');
+  if (visErr) { showToast(visErr, 'error'); return; }
+  if (VoiceInput.running) await VoiceInput.running.stop();
   const btn = document.getElementById('create-event-btn');
   btn.disabled = true; btn.textContent = '作成中...';
   try {
     const res = await Auth.post({
       action: 'createEvent', token: Auth.getToken(),
-      title, eventDate, location, description: desc, maxParticipants: maxP, tags, deadline
-    });
+      title, eventDate, location, description: desc, maxParticipants: maxP, tags, deadline,
+      ...VisPicker.get('ev-vis'), photos: postPhotos
+    }, { timeout: 120000 });
     if (res.success) {
       showToast('イベントを作成しました 🎊');
-      document.getElementById('event-form').reset();
+      resetEventForm();
       loadEvents();
       const formSection = document.getElementById('event-form-section');
       if (formSection) formSection.classList.remove('open');
     } else showToast((res.error || 'エラー') + (res.error ? '' : ' (詳細: ' + JSON.stringify(res) + ')'), 'error');
   } catch(e) { showToast('エラー: ' + (e.message || String(e)), 'error'); }
   btn.disabled = false; btn.textContent = '🎊 イベントを作成';
+}
+
+function resetEventForm() {
+  document.getElementById('event-form').reset();
+  VisPicker.mount('ev-vis', 'private', []);
+  postPhotos = [];
+  renderPhotoPreview('post');
+  document.getElementById('ev-ai-result').innerHTML = '';
+}
+
+// ===== チラシ・ポスター・案内の写真からイベント情報を読み取る（Gemini） =====
+let readEvents = [];
+let readImages = [];
+async function readEventPhotos(e) {
+  const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/')).slice(0, 3);
+  e.target.value = '';
+  if (!files.length) return;
+  const box = document.getElementById('ev-ai-result');
+  showLoading(box, '写真を読み取っています…（30秒ほどかかることがあります）');
+  try {
+    readImages = [];
+    for (const f of files) readImages.push(await resizeImageFile(f));
+    const res = await Auth.postLong({ action: 'parseEventImage', token: Auth.getToken(), images: readImages, ai: AiModel.get() });
+    if (!res.success) throw new Error(res.error);
+    readEvents = res.events;
+    const note = AiModel.fallbackNote(res);
+    if (note) showToast(note);
+    if (readEvents.length === 1) { useReadEvent(0); return; }
+    box.innerHTML = `<p class="vis-note">${readEvents.length}件のイベントが見つかりました。登録するものを選んでください。</p>` +
+      readEvents.map((ev, i) => `<button type="button" class="chip-btn" onclick="useReadEvent(${i})">${escHtml(ev.title || '（無題）')} ${escHtml(ev.date)}</button>`).join('');
+  } catch (err) {
+    box.innerHTML = '';
+    showToast(err.message || '写真を読み取れませんでした', 'error');
+  }
+}
+// 読み取った内容を入力欄へ（登録は、内容を確かめてから本人が押す）
+function useReadEvent(i) {
+  const ev = readEvents[i];
+  const set = (id, v) => { document.getElementById(id).value = v || ''; };
+  set('ev-title', ev.title);
+  set('ev-date', ev.date ? `${ev.date}T${ev.time || '00:00'}` : '');
+  set('ev-location', ev.location);
+  set('ev-desc', ev.description);
+  set('ev-max', ev.maxParticipants);
+  set('ev-deadline', ev.deadline);
+  set('ev-tags', ev.tags);
+  if (document.getElementById('ev-attach').checked) { postPhotos = readImages.slice(); renderPhotoPreview('post'); }
+  document.getElementById('ev-ai-result').innerHTML = `
+    <p class="ai-done">✅ 読み取った内容を下の欄に入れました。まちがいがないか確かめてから作成してください。
+    ${ev.missing.length ? `<br><strong>⚠️ 写真から読み取れなかった項目：${escHtml(ev.missing.join('・'))}</strong>（ご自身で入力してください）` : ''}</p>` +
+    (readEvents.length > 1 ? readEvents.map((x, n) => `<button type="button" class="chip-btn${n === i ? ' on' : ''}" onclick="useReadEvent(${n})">${escHtml(x.title || '（無題）')}</button>`).join('') : '');
 }
 
 // ===== イベント削除 =====
@@ -234,7 +305,7 @@ async function deleteEvent(eventId) {
 let editEventData = null;
 async function openEditEventModal(eventId) {
   try {
-    const res = await Auth.get({ action: 'getEventDetail', eventId });
+    const res = await Auth.post({ action: 'getEventDetail', eventId, token: Auth.getToken() || '' });
     if (!res.success) { showToast('読み込みエラー', 'error'); return; }
     editEventData = res.event;
     const modal = document.getElementById('event-edit-modal');
@@ -247,6 +318,8 @@ async function openEditEventModal(eventId) {
     document.getElementById('eev-tags').value     = res.event.tags || '';
     document.getElementById('eev-deadline').value = res.event.deadline ? toLocalDatetimeValue(res.event.deadline) : '';
     document.getElementById('eev-status').value   = res.event.rawStatus || res.event.status || 'open';
+    VisPicker.mount('eev-vis', res.event.visibility, res.event.sharedWith);
+    document.getElementById('eev-notify').checked = false;
     closeEventModal();
     modal.style.display = 'flex';
   } catch(e) { showToast('エラー', 'error'); }
@@ -272,10 +345,12 @@ async function submitEventEdit() {
   const status    = document.getElementById('eev-status').value;
   const notifyParticipants = document.getElementById('eev-notify').checked;
   if (!title || !eventDate) { showToast('タイトルと開催日時は必須です', 'error'); return; }
+  const visErr = VisPicker.check('eev-vis');
+  if (visErr) { showToast(visErr, 'error'); return; }
   try {
     const res = await Auth.post({
       action: 'updateEvent', token: Auth.getToken(), eventId,
-      title, eventDate, location, description, maxParticipants, tags, deadline, status, notifyParticipants
+      title, eventDate, location, description, maxParticipants, tags, deadline, status, notifyParticipants, ...VisPicker.get('eev-vis')
     });
     if (res.success) {
       showToast('イベントを更新しました');

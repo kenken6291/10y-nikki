@@ -25,10 +25,10 @@ async function adminLoadMembers() {
               <td>${formatDate(m.createdAt)}</td>
               <td>${m.isActive ? '✅ 有効' : '🚫 停止'}</td>
               <td>
-                <button class="btn-toggle ${m.isActive ? 'btn-suspend' : 'btn-activate'}"
-                  onclick="adminToggleMember('${m.memberId}', this)">
+                ${m.role === 'admin' ? '—' : `<button class="btn-toggle ${m.isActive ? 'btn-suspend' : 'btn-activate'}"
+                  onclick="adminToggleMember('${escJsAttr(m.memberId)}', this)">
                   ${m.isActive ? '停止' : '有効化'}
-                </button>
+                </button>`}
               </td>
             </tr>
           `).join('')}
@@ -66,7 +66,7 @@ async function adminLoadDiaries() {
             <tr>
               <td>${escHtml(d.nickname)}</td>
               <td>${escHtml(d.title)}</td>
-              <td>${d.isPublic ? '🌐' : '🔒'}</td>
+              <td>${visBadge(d.visibility)}</td>
               <td>${formatDate(d.createdAt)}</td>
               <td>
                 <button class="btn-delete-sm" onclick="adminDeleteDiary('${d.diaryId}')">削除</button>
@@ -99,13 +99,14 @@ async function adminLoadEvents() {
     container.innerHTML = `
       <table class="admin-table">
         <thead>
-          <tr><th>主催者</th><th>タイトル</th><th>開催日時</th><th>状態</th><th>作成日</th><th>操作</th></tr>
+          <tr><th>主催者</th><th>タイトル</th><th>公開</th><th>開催日時</th><th>状態</th><th>作成日</th><th>操作</th></tr>
         </thead>
         <tbody>
           ${res.events.map(ev => `
             <tr>
               <td>${escHtml(ev.organizerNickname)}</td>
               <td>${escHtml(ev.title)}</td>
+              <td>${visBadge(ev.visibility)}</td>
               <td>${formatDate(ev.eventDate)}</td>
               <td><span class="role-badge role-member">${ev.status}</span></td>
               <td>${formatDate(ev.createdAt)}</td>

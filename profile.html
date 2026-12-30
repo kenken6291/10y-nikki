@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>マイページ | 10年日記</title>
-  <link rel="stylesheet" href="css/style.css?v=3.1.0">
+  <link rel="stylesheet" href="css/style.css?v=4.0.0">
 </head>
 <body>
 
@@ -12,16 +12,18 @@
   <a href="index.html" class="site-logo">📓 10年日記</a>
   <div id="nav-login" class="nav-links">
     <a href="guide.html" class="nav-link-item">📖 使い方</a>
-    <a href="index.html" class="btn-secondary" style="font-size:0.85rem;padding:0.4rem 0.9rem;">ログイン</a>
+    <a href="index.html?login=1" class="btn-secondary" style="font-size:0.85rem;padding:0.4rem 0.9rem;">ログイン</a>
   </div>
   <div id="nav-user" class="nav-user" style="display:none">
     <a href="index.html" class="nav-link-item">🏠 ホーム</a>
     <a href="diary.html" class="nav-link-item">📖 日記</a>
     <a href="events.html" class="nav-link-item">🎪 イベント</a>
+    <a href="share.html" class="nav-link-item">🔐 公開管理</a>
+    <a href="earth.html" class="nav-link-item">🌏 空の旅</a>
     <a href="guide.html" class="nav-link-item">❓ 使い方</a>
     <span id="nav-nickname" class="nav-nickname"></span>
     <button class="btn-logout" onclick="handleLogout()">ログアウト</button>
-    <a id="nav-admin" href="admin.html" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
+    <a id="nav-admin" href="admin.html" title="管理者ページ" aria-label="管理者ページ" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
   </div>
 </header>
 
@@ -30,7 +32,7 @@
   <a href="diary.html"><span class="icon">📖</span>日記</a>
   <a href="events.html"><span class="icon">🎪</span>イベント</a>
   <a href="profile.html" class="active"><span class="icon">👤</span>マイページ</a>
-  <a href="index.html"><span class="icon">🔑</span>ログイン</a>
+  <a href="index.html?login=1" id="bottom-last"><span class="icon">🔑</span>ログイン</a>
 </nav>
 
 <div class="page-wrapper">
@@ -38,7 +40,7 @@
   <!-- 未ログイン時 -->
   <div id="not-logged-in" class="form-card" style="display:none;text-align:center;padding:2.5rem;">
     <p style="font-size:1.1rem;margin-bottom:1rem;">マイページを見るにはログインが必要です</p>
-    <a href="index.html" class="btn-primary">ログイン / 新規登録</a>
+    <a href="index.html?login=1&amp;next=profile.html" class="btn-primary">ログイン / 新規登録</a>
   </div>
 
   <!-- ===== 強制パスワード変更画面（v3新規） ===== -->
@@ -125,7 +127,7 @@
     <!-- メール通知設定 -->
     <div class="form-card mt-2 notify-settings">
       <h2>📧 メール通知設定</h2>
-      <p style="font-size:0.85rem;color:#7a5c4a;margin-bottom:1rem;">GASオーナーのGmailから送信されます</p>
+      <p style="font-size:0.85rem;color:#7a5c4a;margin-bottom:1rem;">登録メールアドレスにお知らせします</p>
 
       <label class="toggle-row">
         <span>❤️ いいねを受け取ったとき</span>
@@ -149,6 +151,16 @@
       </div>
     </div>
 
+    <!-- 公開管理・空の旅 -->
+    <div class="form-card mt-2">
+      <h2>🔐 公開の設定</h2>
+      <p class="vis-note">日記やイベントをだれに見せるかを一覧で確かめ、変更できます。家族や友人の登録もこちらから。</p>
+      <div class="form-footer">
+        <a class="btn-secondary" href="earth.html">🌏 思い出の空の旅</a>
+        <a class="btn-primary" href="share.html">🔐 公開管理を開く</a>
+      </div>
+    </div>
+
     <!-- 規約・ログアウト -->
     <div class="form-card mt-2" style="text-align:center;padding:1.5rem;">
       <p style="margin-bottom:1rem;"><a href="terms.html" target="_blank" style="color:var(--amber);font-size:0.88rem;">免責事項・注意事項を確認する ↗</a></p>
@@ -158,8 +170,8 @@
   </div>
 </div>
 
-<script src="js/config.js?v=3.1.0"></script>
-<script src="js/auth.js?v=3.1.0"></script>
+<script src="js/config.js?v=4.0.0"></script>
+<script src="js/auth.js?v=4.0.0"></script>
 <script>
 function renderProfileHeader() {
   const nickname  = Auth.getNickname();
@@ -247,6 +259,8 @@ async function submitForcePasswordChange() {
     if (res.success) {
       sessionStorage.setItem('mustChangePassword', 'false');
       showToast('パスワードを変更しました。ようこそ！');
+      const next = safeNext(new URLSearchParams(location.search).get('next'));
+      if (next) { setTimeout(() => { location.href = next; }, 900); return; }
       document.getElementById('force-change-section').style.display = 'none';
       document.getElementById('profile-content').style.display = 'block';
       renderProfileHeader();

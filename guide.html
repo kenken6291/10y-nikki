@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>使い方ガイド | 10年日記</title>
-  <link rel="stylesheet" href="css/style.css?v=3.1.0">
+  <link rel="stylesheet" href="css/style.css?v=4.0.0">
 </head>
 <body>
 
@@ -17,10 +17,12 @@
     <a href="index.html" class="nav-link-item">🏠 ホーム</a>
     <a href="diary.html" class="nav-link-item">📖 日記</a>
     <a href="events.html" class="nav-link-item">🎪 イベント</a>
+    <a href="share.html" class="nav-link-item">🔐 公開管理</a>
+    <a href="earth.html" class="nav-link-item">🌏 空の旅</a>
     <a href="profile.html" class="nav-link-item">👤 マイページ</a>
     <span id="nav-nickname" class="nav-nickname"></span>
     <button class="btn-logout" onclick="handleLogout()">ログアウト</button>
-    <a id="nav-admin" href="admin.html" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
+    <a id="nav-admin" href="admin.html" title="管理者ページ" aria-label="管理者ページ" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
   </div>
 </header>
 
@@ -29,7 +31,7 @@
   <a href="diary.html"><span class="icon">📖</span>日記</a>
   <a href="events.html"><span class="icon">🎪</span>イベント</a>
   <a href="profile.html"><span class="icon">👤</span>マイページ</a>
-  <a href="index.html"><span class="icon">🔑</span>ログイン</a>
+  <a href="index.html?login=1" id="bottom-last"><span class="icon">🔑</span>ログイン</a>
 </nav>
 
 <div class="page-wrapper">
@@ -40,6 +42,10 @@
     <a href="#g-register">📝 会員登録</a>
     <a href="#g-password">🔑 パスワード</a>
     <a href="#g-diary">📖 日記の書き方</a>
+    <a href="#g-ai">🎤 声・写真から書く</a>
+    <a href="#g-share">🔐 公開範囲と共有</a>
+    <a href="#g-speech">🔊 読み上げ</a>
+    <a href="#g-earth">🌏 空の旅</a>
     <a href="#g-timeline">📅 年表</a>
     <a href="#g-events-join">🎪 イベント参加</a>
     <a href="#g-events-create">🎊 イベント企画</a>
@@ -52,7 +58,7 @@
     <h2>📝 会員登録の流れ</h2>
     <ol>
       <li>トップページの「新規登録」から、メールアドレス・ニックネーム・生まれた年（任意）を入力します。</li>
-      <li>免責事項・注意事項を確認し、同意のチェックを入れて登録します。</li>
+      <li>「注意書き」「免責事項」「自己責任」「当事者間での問題解決」の4つを確かめ、すべてにチェックを入れて登録します。</li>
       <li>入力したメールアドレス宛に「仮パスワード」が届きます。</li>
       <li>会員番号（登録したメールアドレス）と仮パスワードでログインします。</li>
       <li>ログイン後、案内に従って新しいパスワードに変更してください（変更が終わるまで他の機能は使えません）。</li>
@@ -70,6 +76,7 @@
       <li>ログイン後、新しいパスワードに変更してください。</li>
     </ol>
     <p style="margin-top:0.5rem;"><strong>パスワードの変更：</strong>マイページの「パスワード変更」からいつでも変更できます。</p>
+    <p style="margin-top:0.5rem;">パスワードを5回まちがえると、安全のため10分間ログインできなくなります。</p>
     <p style="margin-top:0.5rem;">パスワード入力欄の👁️アイコンをタップすると、入力内容の表示・非表示を切り替えられます。</p>
   </section>
 
@@ -77,10 +84,56 @@
     <h2>📖 日記の書き方</h2>
     <ul>
       <li>「日記」ページの「新規投稿」タブから、タイトル・本文・気分・タグを入力して投稿できます。</li>
-      <li>「みんなに公開する」のチェックを外すと、自分だけが見られる非公開の日記になります。</li>
-      <li>公開した日記には他の会員が❤️いいねや💬コメントを付けられます。</li>
+      <li>日記ははじめ「🔒 非公開」（自分だけ）です。見せたいときだけ、公開範囲を選びます。</li>
+      <li>「日付」を変えると、過去の日の日記も書けます。</li>
+      <li>公開した日記には、見られる会員が❤️いいねや💬コメントを付けられます。</li>
       <li>「マイ日記」タブから自分の投稿の編集・削除ができます。</li>
     </ul>
+  </section>
+
+  <section class="guide-section" id="g-ai">
+    <h2>🎤 声や写真から書く</h2>
+    <ul>
+      <li><strong>話して書く：</strong>「新規投稿」の「🎤 話して書く」を押し、マイクを押して話します。考えて間が空いても聞き続けます。終わったらマイクをもう一度押し、「✨ 日記の形に整える」を押してください。</li>
+      <li><strong>そのまま文字にする：</strong>本文の右上の「🎤 この欄に話して入力」は、話した言葉をそのまま書き込みます。</li>
+      <li><strong>写真から下書き：</strong>「📷 写真から下書き」でイベントやお出かけの写真を選ぶと、写っている文字や様子からAIが下書きを作り、写真も日記に付けます。本文に先にメモを書いておくと、それも生かします。</li>
+      <li><strong>AIモード：</strong>「ヘリウム（日々の暮らしをサポート）」が標準です。「自動モード」にすると、内容に合わせて考える深さをAIが決めます。</li>
+      <li><strong>思考レベル：</strong>「低」は早く、「高」はじっくり詳しく考えます（時間がかかります）。</li>
+      <li>AIはまちがえることがあります。投稿の前に、必ず内容を確かめてください。</li>
+    </ul>
+  </section>
+
+  <section class="guide-section" id="g-share">
+    <h2>🔐 公開範囲と共有</h2>
+    <p>日記とイベントは、1つずつ公開範囲を選べます。はじめはすべて「非公開」です。</p>
+    <ul>
+      <li><strong>🔒 非公開：</strong>自分だけが見られます。</li>
+      <li><strong>👪 指定した会員だけ：</strong>選んだ家族・友人だけが、ログインして見られます。何人でも選べます。</li>
+      <li><strong>👥 登録会員に公開：</strong>会員登録した人なら、ログインして見られます。</li>
+      <li><strong>🌐 だれでも：</strong>会員登録していない人も見られます。</li>
+    </ul>
+    <p style="margin-top:0.8rem;"><strong>家族や友人に見せるには</strong></p>
+    <ol>
+      <li>相手の方に会員登録をしてもらい、会員番号（メールアドレス）を教えてもらいます。</li>
+      <li>「🔐 公開管理」の「公開相手」に、その会員番号を追加します。</li>
+      <li>日記の公開範囲で「指定した会員だけ」を選び、相手にチェックを入れます。</li>
+      <li>「📤 共有」から「LINEで送る」を押すと、リンクを送れます。相手はログインすると見られます。</li>
+    </ol>
+    <p style="margin-top:0.8rem;"><strong>まとめて確かめる・変える：</strong>「<a href="share.html" style="color:#8a5300;font-weight:700;">🔐 公開管理</a>」に、何をだれに見せているかの一覧があります。「非公開に戻す」で、いつでもすぐに見えなくできます。</p>
+  </section>
+
+  <section class="guide-section" id="g-speech">
+    <h2>🔊 読み上げ</h2>
+    <ul>
+      <li>日記を開いて「🔊 読み上げ」を押すと、AIの声が日記を読みます。はじめての日記は、声の準備に少し時間がかかります。もう一度押すと止まります。</li>
+      <li>ログインしていないときや、AIの声が使えないときは、お使いの端末の声で読みます。</li>
+      <li>「同じ日」タブの「🎙️ この日の年月をナレーションにする」では、毎年の同じ日の日記を、ひとつの語りにまとめて聞けます。</li>
+    </ul>
+  </section>
+
+  <section class="guide-section" id="g-earth">
+    <h2>🌏 思い出の空の旅</h2>
+    <p>日記に出てくる場所を空からめぐる映像の準備ができます。「<a href="earth.html" style="color:#8a5300;font-weight:700;">空の旅</a>」ページで場所か日記を選ぶと、めぐる順番・ナレーション・地図データができます。映像づくりには、パソコンで Google Earth Studio を使います。できた映像のリンクは、日記に貼って残せます。</p>
   </section>
 
   <section class="guide-section" id="g-timeline">
@@ -94,7 +147,7 @@
       <li>イベント一覧は新しく登録されたものから順に表示されます。</li>
       <li>イベントをタップすると詳細・参加者一覧が見られます。</li>
       <li>「✅ 参加する」で参加表明、「❌ 不参加にする」でキャンセルできます。</li>
-      <li>参加者一覧には、ニックネームと（登録していれば）連絡用SNSが表示されます。</li>
+      <li>参加者一覧にはニックネームが表示されます。連絡用SNSは、主催者と参加者どうしにだけ表示されます。</li>
       <li>募集期限を過ぎる、または定員に達すると自動的に「募集終了」と表示され、参加できなくなります。</li>
     </ul>
   </section>
@@ -103,6 +156,8 @@
     <h2>🎊 イベントの企画・編集・削除</h2>
     <ul>
       <li>ログイン後、イベントページの「イベントを企画する」から作成できます。</li>
+      <li>「📷 チラシ・ポスター・案内の写真から入力」で写真を選ぶと、AIがイベント名・日時・場所などを読み取って入力します。内容を確かめ、足りないところを直してから作成してください。</li>
+      <li>イベントも、はじめは「非公開」です。参加者を集めるときは、公開範囲を変えてから「📤 共有」で案内を送ります。</li>
       <li>定員（参加人数の上限）と募集期限を任意で設定できます。</li>
       <li>自分が作成したイベントは編集・削除ができます。</li>
       <li>管理者を介さず、会員どうし自由にイベントを企画・連絡できます。</li>
@@ -131,8 +186,8 @@
   </div>
 </div>
 
-<script src="js/config.js?v=3.1.0"></script>
-<script src="js/auth.js?v=3.1.0"></script>
+<script src="js/config.js?v=4.0.0"></script>
+<script src="js/auth.js?v=4.0.0"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => { updateNav(); });
 </script>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公開管理 | 10年日記</title>
+  <link rel="stylesheet" href="css/style.css?v=4.0.0">
+</head>
+<body>
+
+<header class="site-header">
+  <a href="index.html" class="site-logo">📓 10年日記</a>
+  <div id="nav-login" class="nav-links">
+    <a href="index.html?login=1&amp;next=share.html" class="btn-secondary" style="font-size:0.85rem;padding:0.4rem 0.9rem;">ログイン</a>
+  </div>
+  <div id="nav-user" class="nav-user" style="display:none">
+    <a href="index.html" class="nav-link-item">🏠 ホーム</a>
+    <a href="diary.html" class="nav-link-item">📖 日記</a>
+    <a href="events.html" class="nav-link-item">🎪 イベント</a>
+    <a href="share.html" class="nav-link-item active" aria-current="page">🔐 公開管理</a>
+    <a href="earth.html" class="nav-link-item">🌏 空の旅</a>
+    <a href="profile.html" class="nav-link-item">👤 マイページ</a>
+    <a href="guide.html" class="nav-link-item">❓ 使い方</a>
+    <span id="nav-nickname" class="nav-nickname"></span>
+    <button class="btn-logout" onclick="handleLogout()">ログアウト</button>
+    <a id="nav-admin" href="admin.html" title="管理者ページ" aria-label="管理者ページ" style="display:none;color:var(--light-amber);font-size:0.85rem;text-decoration:none;">⚙️</a>
+  </div>
+</header>
+
+<nav class="bottom-nav">
+  <a href="index.html"><span class="icon">🏠</span>ホーム</a>
+  <a href="diary.html"><span class="icon">📖</span>日記</a>
+  <a href="events.html"><span class="icon">🎪</span>イベント</a>
+  <a href="profile.html"><span class="icon">👤</span>マイページ</a>
+  <a href="index.html?login=1" id="bottom-last" class="active"><span class="icon">🔑</span>ログイン</a>
+</nav>
+
+<div class="page-wrapper">
+  <div id="need-login" class="form-card" style="display:none;text-align:center;padding:2rem;">
+    <p style="margin-bottom:1rem;">このページを使うにはログインが必要です</p>
+    <a href="index.html?login=1&amp;next=share.html" class="btn-primary">ログイン / 新規登録</a>
+  </div>
+  <div id="share-main" style="display:none">
+    <h1 class="section-title">🔐 公開管理</h1>
+    <p class="vis-note">あなたの日記とイベントが、いまだれに見えているかの一覧です。その場で変更できます。</p>
+
+    <div id="sm-summary" class="sm-summary"></div>
+    <div class="sm-tools">
+      <select id="sm-kind" aria-label="種類" onchange="ShareManage.render()">
+        <option value="">日記とイベント</option><option value="diary">📖 日記だけ</option><option value="event">🎪 イベントだけ</option>
+      </select>
+      <input type="search" id="sm-word" placeholder="タイトルで探す" aria-label="タイトルで探す" oninput="ShareManage.render()">
+    </div>
+    <div id="sm-bulk" class="sm-bulk"></div>
+    <div id="sm-list"><div class="loading-msg"><span class="loading-spinner"></span>読み込み中...</div></div>
+
+    <section class="form-card mt-3" id="contacts">
+      <h2>👪 公開相手（家族・友人など）</h2>
+      <p class="vis-note">ここに登録した会員を「指定した会員だけ」に公開するときに選べます。外すと、その人への公開もすべて取り消されます。</p>
+      <div id="contact-list"></div>
+      <h3 class="sm-h3">相手を追加する</h3>
+      <div id="contact-add"></div>
+    </section>
+  </div>
+</div>
+
+<!-- 1件ずつ・まとめて公開範囲を変える画面 -->
+<div class="modal-overlay" id="vis-modal" onclick="if(event.target===this)ShareManage.closeEdit()">
+  <div class="modal-box">
+    <button class="modal-close" onclick="ShareManage.closeEdit()" aria-label="閉じる">✕</button>
+    <h2 class="modal-title">公開範囲を変える</h2>
+    <p id="vis-modal-target" class="share-target"></p>
+    <div id="sm-vis"></div>
+    <div class="form-footer">
+      <button class="btn-secondary" onclick="ShareManage.closeEdit()">キャンセル</button>
+      <button class="btn-primary" id="sm-save" onclick="ShareManage.saveEdit()">保存する</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/config.js?v=4.0.0"></script>
+<script src="js/auth.js?v=4.0.0"></script>
+<script src="js/share.js?v=4.0.0"></script>
+<script src="js/share-manage.js?v=4.0.0"></script>
+</body>
+</html>

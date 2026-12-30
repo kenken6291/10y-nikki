@@ -4,7 +4,7 @@
 // fetch() だとCORSエラーで失敗する（Google側の既知の癖。サーバー側の処理自体は
 // 毎回正常に完了している）。XMLHttpRequestはこの組み合わせで問題が起きにくいため、
 // こちらを使い、念のため失敗時は少し待って自動的に再試行する。
-function xhrRequest_(method, url, body) {
+function xhrRequest_(method, url, body, timeoutMs) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, url, true);
@@ -18,7 +18,7 @@ function xhrRequest_(method, url, body) {
     };
     xhr.onerror = () => reject(new Error('Network error'));
     xhr.ontimeout = () => reject(new Error('Timeout'));
-    xhr.timeout = 20000;
+    xhr.timeout = timeoutMs || 60000;
     if (body !== undefined) xhr.send(body); else xhr.send();
   });
 }
@@ -39,7 +39,7 @@ async function requestWithRetry_(doRequest, maxRetries = 3) {
 const Auth = {
   getToken:    () => sessionStorage.getItem('token'),
   getNickname: () => sessionStorage.getItem('nickname'),
-  getMemberId: () => sessionStorage.getItem('memberId'), // ＝メールアドレス（会員番号）
+  getMemberId: () => sessionStorage.getItem('memberId'), // ＝メールアドレス（会員番号）。自分の分だけ
   getRole:     () => sessionStorage.getItem('role'),
   getBirthYear:() => parseInt(sessionStorage.getItem('birthYear') || '0'),
   isLoggedIn:  () => !!sessionStorage.getItem('token'),
@@ -61,17 +61,48 @@ const Auth = {
     if (typeof resetDiaryCaches === 'function') resetDiaryCaches();
   },
 
-  async post(params) {
-    return requestWithRetry_(() => xhrRequest_('POST', GAS_URL, JSON.stringify(params)));
+  // サーバーとの通信。1回の操作ごとに _rid を付けるので、
+  // 通信エラーで送り直しても日記やコメントが二重に登録されることはない（サーバー側で判定）
+  // opts: { timeout: ミリ秒, retries: 再送回数 }
+  async post(params, opts = {}) {
+    const p = Object.assign({}, params);
+    if (!NO_RID_ACTIONS.has(p.action)) p._rid = newRequestId_();
+    const body = JSON.stringify(p);
+    const res = await requestWithRetry_(() => xhrRequest_('POST', GAS_URL, body, opts.timeout),
+      opts.retries === undefined ? 3 : opts.retries);
+    if (res && res.code === 401 && this.isLoggedIn()) this.sessionExpired_();
+    if (res && res.code === 428) { sessionStorage.setItem('mustChangePassword', 'true'); enforcePasswordChangeIfNeeded(); }
+    return res;
   },
-  async get(params) {
-    const url = new URL(GAS_URL);
-    Object.entries(params).forEach(([k, v]) => url.searchParams.append(k, v));
-    // ブラウザ側の古いキャッシュ（CORSヘッダー欠落時のレスポンス等）を再利用させないための対策
-    url.searchParams.append('_ts', Date.now());
-    return requestWithRetry_(() => xhrRequest_('GET', url.toString()));
+  // AIなど時間のかかる処理用（待ち時間を長くし、やり直しはしない）
+  postLong(params) { return this.post(params, { timeout: 200000, retries: 0 }); },
+  sessionExpired_() {
+    if (this.leaving_) return;
+    this.leaving_ = true;
+    this.clearSession();
+    showToast('ログインの有効期限が切れました。もう一度ログインしてください', 'error');
+    setTimeout(() => { location.href = location.pathname.endsWith('admin.html') ? 'admin.html' : loginUrl(currentPage()); }, 1500);
   }
 };
+// 読み取りだけ・ログイン関係は再送しても害がない（または記録を残したくない）ので _rid を付けない
+const NO_RID_ACTIONS = new Set(['login', 'adminLogin', 'getDiaries', 'getDiaryDetail', 'getEvents', 'getEventDetail',
+  'getMessages', 'getPhoto', 'getThumbs', 'getMyDiaries', 'getTimeline', 'getComments', 'getContacts', 'getMyShares',
+  'getMyProfile', 'speakDiary', 'speakText']);
+function newRequestId_() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + '-' + Math.random().toString(36).slice(2, 14);
+}
+
+// ===== ログイン後に元のページへ戻る =====
+// このサイトの中のページだけを許可する（外部サイトへ飛ばされないように）
+function safeNext(v) {
+  return /^(index|diary|events|profile|share|earth|guide)\.html(\?[A-Za-z0-9_=&%\-]*)?$/.test(v || '') ? v : '';
+}
+function currentPage() { return (location.pathname.split('/').pop() || 'index.html') + location.search; }
+function loginUrl(next) {
+  const n = safeNext(next);
+  return 'index.html?login=1' + (n ? '&next=' + encodeURIComponent(n) : '');
+}
 
 // ===== 日付フォーマット =====
 function formatDate(isoStr) {
@@ -117,6 +148,7 @@ function showLoading(el, msg = '読み込んでいます...') {
 }
 
 function showToast(msg, type = 'success') {
+  document.querySelectorAll('.toast').forEach(x => x.remove()); // 前のお知らせと重ならないように
   const t = document.createElement('div');
   t.className = `toast toast-${type}`;
   t.textContent = msg;
@@ -137,6 +169,9 @@ function updateNav() {
     navUser.style.display   = 'flex';
     if (navNick) navNick.textContent = Auth.getNickname() + ' さん';
     if (navAdmin) navAdmin.style.display = Auth.isAdmin() ? 'inline-block' : 'none';
+    // スマホ下のメニュー：ログイン中は「ログイン」を「公開管理」に替える
+    const last = document.getElementById('bottom-last');
+    if (last) { last.href = 'share.html'; last.removeAttribute('onclick'); last.innerHTML = '<span class="icon">🔐</span>公開管理'; }
   } else {
     navLogin.style.display  = 'flex';
     navUser.style.display   = 'none';
@@ -158,9 +193,11 @@ function togglePasswordVisibility(inputId, btnEl) {
   if (input.type === 'password') {
     input.type = 'text';
     btnEl.textContent = '🙈';
+    btnEl.setAttribute('aria-label', 'パスワードを隠す');
   } else {
     input.type = 'password';
     btnEl.textContent = '👁️';
+    btnEl.setAttribute('aria-label', 'パスワードを表示する');
   }
 }
 
@@ -168,7 +205,8 @@ function togglePasswordVisibility(inputId, btnEl) {
 // ログイン直後、仮パスワードのままなら profile.html へ誘導する
 function enforcePasswordChangeIfNeeded() {
   if (Auth.isLoggedIn() && Auth.mustChangePassword() && !location.pathname.endsWith('profile.html')) {
-    location.href = 'profile.html?forceChange=1';
+    const next = safeNext(new URLSearchParams(location.search).get('next')) || safeNext(currentPage());
+    location.href = 'profile.html?forceChange=1' + (next && !next.startsWith('index') ? '&next=' + encodeURIComponent(next) : '');
   }
 }
 
